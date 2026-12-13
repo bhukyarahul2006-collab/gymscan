@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>GymScan</title>
+<script src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js'></script>
+<script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js'></script>
+<script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'></script>
+<style>
+ body{font-family:sans-serif;margin:16px}
+ input,button{padding:10px;margin:4px 0;width:100%;box-sizing:border-box;font-size:16px}
+ .m{border:1px solid #ccc;border-radius:8px;padding:8px;margin:8px 0}
+ .due{border-color:red;background:#fff0f0}
+ a.wa{display:block;background:#25D366;color:white;text-align:center;padding:10px;border-radius:6px;text-decoration:none;margin:4px 0}
+</style>
+</head>
+<body>
+<h2>Expiring Soon</h2>
+<div id='due'>Loading...</div>
+<h2>Today's QR (gym entrance)</h2>
+<div id='qr'></div>
+<h3 id='today'></h3>
+<h2>Member Check-in</h2>
+<input id='cphone' placeholder='Your phone number' type='tel'>
+<button onclick='checkin()'>I am here</button>
+<h2>Add Member</h2>
+<input id='name' placeholder='Name'>
+<input id='phone' placeholder='Phone number' type='tel'>
+<input id='join' type='date'>
+<button onclick='add()'>Save Member</button>
+<h2>Members</h2>
+<div id='list'>Loading...</div>
+<script>
+const firebaseConfig = { apiKey: "AIzaSyDjBC1-lOJdhq9Bexj03-fcRlKl-HbLgKE", authDomain: "gymscan-f9838.firebaseapp.com", projectId: "gymscan-f9838", storageBucket: "gymscan-f9838.firebasestorage.app", messagingSenderId: "1097388384812", appId: "1:1097388384812:web:5d0244d6a8cc329d00e789" };
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const today = new Date().toISOString().slice(0,10);
+document.getElementById('today').innerText = 'Date: ' + today;
+new QRCode(document.getElementById('qr'), 'gymscan-checkin-' + today);
+function addMonth(dateStr){
+ const d = new Date(dateStr); d.setMonth(d.getMonth()+1);
+ return d.toISOString().slice(0,10);
+}
+async function add(){
+ const name = document.getElementById('name').value;
+ const phone = document.getElementById('phone').value;
+ const join = document.getElementById('join').value;
+ if(!name || !phone || !join){ alert('Fill all fields'); return; }
+ await db.collection('members').doc(phone).set({name, phone, join, expiry: addMonth(join)});
+ show();
+}
+async function checkin(){
+ const p = document.getElementById('cphone').value;
+ const m = await db.collection('members').doc(p).get();
+ if(!m.exists){ alert('Number not registered'); return; }
+ const id = p + '_' + today;
+ const a = await db.collection('attendance').doc(id).get();
+ if(a.exists){ alert('Already marked today'); return; }
+ await db.collection('attendance').doc(id).set({phone:p, date:today});
+ alert('Attendance marked, ' + m.data().name);
+ show();
+}
+async function renew(p){
+ const ref = db.collection('members').doc(p);
+ const m = (await ref.get()).data();
+ const base = m.expiry > today ? m.expiry : today;
+ await ref.update({expiry: addMonth(base)});
+ show();
+}
+async function show(){
+ const mon = today.slice(0,7);
+ const ms = await db.collection('members').get();
+ const as = await db.collection('attendance').get();
+ const att = as.docs.map(d => d.data());
+ const members = ms.docs.map(d => d.data());
+ const dueList = members.filter(m => (new Date(m.expiry) - new Date(today)) / 86400000 <= 2);
+ document.getElementById('due').innerHTML = dueList.map(m => {
+  const left = Math.round((new Date(m.expiry) - new Date(today)) / 86400000);
+  const status = left < 0 ? 'Expired' : 'Ends in ' + left + ' day(s)';
+  const msg = encodeURIComponent('Hi ' + m.name + ', your gym membership ends on ' + m.expiry + '. Please renew. Thank you!');
+  return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>${status} (${m.expiry})<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="renew('${m.phone}')">Renew 1 month</button></div>`;
+ }).join('') || 'No one is expiring soon';
+ document.getElementById('list').innerHTML = members.map(m => {
+  const d = att.filter(a => a.phone === m.phone && a.date.startsWith(mon)).length;
+  return `<div class='m'><b>${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}</div>`;
+ }).join('') || 'No members yet';
+}
+show();
+</script>
+</body>
+</html>

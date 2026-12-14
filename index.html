@@ -12,6 +12,7 @@
  input,button{padding:10px;margin:4px 0;width:100%;box-sizing:border-box;font-size:16px}
  .m{border:1px solid #ccc;border-radius:8px;padding:8px;margin:8px 0}
  .due{border-color:red;background:#fff0f0}
+ .win{border-color:#d4a017;background:#fffbe6}
  a.wa{display:block;background:#25D366;color:white;text-align:center;padding:10px;border-radius:6px;text-decoration:none;margin:4px 0}
 </style>
 </head>
@@ -30,6 +31,8 @@
  <button onclick='auth.signOut()'>Logout</button>
  <h2>Expiring Soon</h2>
  <div id='due'>Loading...</div>
+ <h2>Reward Members (26+ days)</h2>
+ <div id='reward'>Loading...</div>
  <h2>Today's QR (gym entrance)</h2>
  <div id='qr'></div>
  <h3 id='today'></h3>
@@ -47,6 +50,7 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
 const today = new Date().toISOString().slice(0,10);
+const GOAL = 26;
 let qrDone = false;
 function addMonth(dateStr){
  const d = new Date(dateStr); d.setMonth(d.getMonth()+1);
@@ -103,6 +107,7 @@ async function show(){
  const as = await db.collection('attendance').get();
  const att = as.docs.map(d => d.data());
  const members = ms.docs.map(d => d.data());
+ const days = m => att.filter(a => a.phone === m.phone && a.date.startsWith(mon)).length;
  const dueList = members.filter(m => (new Date(m.expiry) - new Date(today)) / 86400000 <= 2);
  document.getElementById('due').innerHTML = dueList.map(m => {
   const left = Math.round((new Date(m.expiry) - new Date(today)) / 86400000);
@@ -110,9 +115,14 @@ async function show(){
   const msg = encodeURIComponent('Hi ' + m.name + ', your gym membership ends on ' + m.expiry + '. Please renew. Thank you!');
   return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>${status} (${m.expiry})<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="renew('${m.phone}')">Renew 1 month</button></div>`;
  }).join('') || 'No one is expiring soon';
+ const winners = members.filter(m => days(m) >= GOAL);
+ document.getElementById('reward').innerHTML = winners.map(m => {
+  const msg = encodeURIComponent('Congratulations ' + m.name + '! You attended the gym ' + days(m) + ' days this month. You have won a reward!');
+  return `<div class='m win'><b>⭐ ${m.name}</b><br>${m.phone}<br>Days this month: ${days(m)}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp congratulations</a></div>`;
+ }).join('') || 'No one has reached ' + GOAL + ' days yet';
  document.getElementById('list').innerHTML = members.map(m => {
-  const d = att.filter(a => a.phone === m.phone && a.date.startsWith(mon)).length;
-  return `<div class='m'><b>${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}</div>`;
+  const d = days(m);
+  return `<div class='m'><b>${d >= GOAL ? '⭐ ' : ''}${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}</div>`;
  }).join('') || 'No members yet';
 }
 </script>

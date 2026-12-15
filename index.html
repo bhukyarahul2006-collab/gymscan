@@ -6,6 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <script src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js'></script>
+<script src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'></script>
 <script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js'></script>
 <script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'></script>
 <script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'></script>
@@ -34,6 +35,8 @@ input,button{padding:12px;margin:6px 0;width:100%;font-size:16px;border-radius:1
 input{background:rgba(10,20,35,.7);color:#fff}
 button{background:linear-gradient(90deg,#ff6a00,#ff9a3c);color:#000;font-weight:bold;border:none;box-shadow:0 0 14px rgba(255,106,0,.5)}
 button.del{background:#c62828;color:#fff;box-shadow:none}
+button.ghost{background:none;color:var(--c);border:1px solid var(--c);box-shadow:none}
+#reader{width:100%;margin:8px 0;border-radius:12px;overflow:hidden}
 .m{background:var(--card);backdrop-filter:blur(6px);border:1px solid rgba(34,211,238,.35);border-left:4px solid var(--c);border-radius:10px;padding:10px;margin:8px 0;box-shadow:0 0 12px rgba(34,211,238,.15)}
 .due{border-left-color:#ff3b3b}
 .win{border-left-color:var(--o)}
@@ -64,6 +67,13 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
 <main>
  <div id='v-checkin' class='view active'>
   <h2>Member Check-in</h2>
+  <button onclick='startScan()'>&#128247; Scan QR</button>
+  <div id='reader'></div>
+  <button id='stopBtn' class='ghost' onclick='stopScan()' style='display:none'>Cancel scan</button>
+  <p id='me'></p>
+  <button class='ghost' onclick='forget()'>Change my number</button>
+  <hr>
+  <p>Or type your number:</p>
   <input id='cphone' placeholder='Your phone number' type='tel'>
   <button onclick='checkin()'>I am here</button>
  </div>
@@ -116,6 +126,8 @@ const auth = firebase.auth();
 const today = new Date().toISOString().slice(0,10);
 const GOAL = 26;
 let qrDone = false;
+let scanner = null;
+let busy = false;
 function addMonth(s){ const d = new Date(s); d.setMonth(d.getMonth()+1); return d.toISOString().slice(0,10); }
 function toggleMenu(){ document.getElementById('drawer').classList.toggle('open'); document.getElementById('shade').classList.toggle('open'); }
 function closeMenu(){ document.getElementById('drawer').classList.remove('open'); document.getElementById('shade').classList.remove('open'); }
@@ -123,8 +135,15 @@ function go(v){
  document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
  document.getElementById('v-' + v).classList.add('active');
  closeMenu();
+ stopScan();
  window.scrollTo(0,0);
 }
+function showMe(){
+ const p = localStorage.getItem('myphone');
+ document.getElementById('me').innerText = p ? 'Your number: ' + p : 'First time: you will enter your number once.';
+}
+showMe();
+function forget(){ localStorage.removeItem('myphone'); showMe(); alert('Number removed from this phone'); }
 async function login(){
  try{ await auth.signInWithEmailAndPassword(document.getElementById('email').value.trim(), document.getElementById('pass').value); }
  catch(e){ alert('Login failed'); }
@@ -158,18 +177,55 @@ async function delMember(p, n){
  }catch(e){ alert('Could not delete'); }
  show();
 }
+async function mark(p){
+ try{
+  const m = await db.collection('members').doc(p).get();
+  if(!m.exists){ alert('Number not registered'); return false; }
+  const id = p + '_' + today;
+  const a = await db.collection('attendance').doc(id).get();
+  if(a.exists){ alert('Already marked today'); return true; }
+  await db.collection('attendance').doc(id).set({phone:p, date:today});
+  alert('Attendance marked, ' + m.data().name);
+  return true;
+ }catch(e){ alert('Could not mark attendance. Try again.'); return false; }
+}
 async function checkin(){
  const p = document.getElementById('cphone').value.trim();
  if(!p){ alert('Enter your number'); return; }
+ await mark(p);
+}
+async function stopScan(){
+ if(scanner){ try{ await scanner.stop(); scanner.clear(); }catch(e){} scanner = null; }
+ document.getElementById('stopBtn').style.display = 'none';
+}
+async function startScan(){
+ let p = localStorage.getItem('myphone');
+ if(!p){
+  p = (prompt('Enter your phone number (only the first time)') || '').trim();
+  if(!p) return;
+  try{
+   const m = await db.collection('members').doc(p).get();
+   if(!m.exists){ alert('Number not registered'); return; }
+   localStorage.setItem('myphone', p);
+   showMe();
+  }catch(e){ alert('Try again'); return; }
+ }
+ if(scanner) return;
+ busy = false;
+ scanner = new Html5Qrcode('reader');
+ document.getElementById('stopBtn').style.display = 'block';
  try{
-  const m = await db.collection('members').doc(p).get();
-  if(!m.exists){ alert('Number not registered'); return; }
-  const id = p + '_' + today;
-  const a = await db.collection('attendance').doc(id).get();
-  if(a.exists){ alert('Already marked today'); return; }
-  await db.collection('attendance').doc(id).set({phone:p, date:today});
-  alert('Attendance marked, ' + m.data().name);
- }catch(e){ alert('Could not mark attendance. Try again.'); }
+  await scanner.start({facingMode:'environment'}, {fps:10, qrbox:220}, async txt => {
+   if(busy) return;
+   busy = true;
+   await stopScan();
+   if(txt.toLowerCase().includes('gymscan')) await mark(p);
+   else alert('Wrong QR code');
+  });
+ }catch(e){
+  alert('Camera could not open. Please allow camera permission.');
+  await stopScan();
+ }
 }
 async function renew(p){
  const ref = db.collection('members').doc(p);

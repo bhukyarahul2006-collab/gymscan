@@ -33,6 +33,7 @@ h2{color:var(--c);margin:4px 0 12px;text-shadow:0 0 10px rgba(34,211,238,.6)}
 input,button{padding:12px;margin:6px 0;width:100%;font-size:16px;border-radius:10px;border:1px solid rgba(34,211,238,.4)}
 input{background:rgba(10,20,35,.7);color:#fff}
 button{background:linear-gradient(90deg,#ff6a00,#ff9a3c);color:#000;font-weight:bold;border:none;box-shadow:0 0 14px rgba(255,106,0,.5)}
+button.del{background:#c62828;color:#fff;box-shadow:none}
 .m{background:var(--card);backdrop-filter:blur(6px);border:1px solid rgba(34,211,238,.35);border-left:4px solid var(--c);border-radius:10px;padding:10px;margin:8px 0;box-shadow:0 0 12px rgba(34,211,238,.15)}
 .due{border-left-color:#ff3b3b}
 .win{border-left-color:var(--o)}
@@ -149,6 +150,14 @@ async function add(){
  alert('Member saved');
  show();
 }
+async function delMember(p, n){
+ if(!confirm('Delete ' + n + ' (' + p + ') permanently?')) return;
+ try{
+  await db.collection('members').doc(p).delete();
+  alert('Member deleted');
+ }catch(e){ alert('Could not delete'); }
+ show();
+}
 async function checkin(){
  const p = document.getElementById('cphone').value.trim();
  if(!p){ alert('Enter your number'); return; }
@@ -200,7 +209,7 @@ async function show(){
  }).join('') || 'No one has reached ' + GOAL + ' days yet';
  document.getElementById('list').innerHTML = members.map(m => {
   const d = days(m);
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}</div>`;
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
  }).join('') || 'No members yet';
 }
 </script>

@@ -110,6 +110,7 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
  </div>
  <div id='v-members' class='view'>
   <h2>All Members</h2>
+  <input id='search' placeholder='Search name or number' oninput='renderList()'>
   <div id='list'>Loading...</div>
  </div>
  <div id='v-qr' class='view'>
@@ -128,6 +129,8 @@ const GOAL = 26;
 let qrDone = false;
 let scanner = null;
 let busy = false;
+let allMembers = [];
+let allAtt = [];
 function addMonth(s){ const d = new Date(s); d.setMonth(d.getMonth()+1); return d.toISOString().slice(0,10); }
 function toggleMenu(){ document.getElementById('drawer').classList.toggle('open'); document.getElementById('shade').classList.toggle('open'); }
 function closeMenu(){ document.getElementById('drawer').classList.remove('open'); document.getElementById('shade').classList.remove('open'); }
@@ -234,12 +237,24 @@ async function renew(p){
  await ref.update({expiry: addMonth(base)});
  show();
 }
+function renderList(){
+ const mon = today.slice(0,7);
+ const q = document.getElementById('search').value.trim().toLowerCase();
+ const days = m => allAtt.filter(a => a.phone === m.phone && a.date.startsWith(mon)).length;
+ const shown = allMembers.filter(m => m.name.toLowerCase().includes(q) || m.phone.includes(q));
+ document.getElementById('list').innerHTML = shown.map(m => {
+  const d = days(m);
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
+ }).join('') || 'No members found';
+}
 async function show(){
  const mon = today.slice(0,7);
  const ms = await db.collection('members').get();
  const as = await db.collection('attendance').get();
  const att = as.docs.map(d => d.data());
  const members = ms.docs.map(d => d.data());
+ allMembers = members;
+ allAtt = att;
  const days = m => att.filter(a => a.phone === m.phone && a.date.startsWith(mon)).length;
  const todaySet = new Set(att.filter(a => a.date === today).map(a => a.phone));
  const active = members.filter(m => m.expiry >= today);
@@ -263,10 +278,7 @@ async function show(){
   const msg = encodeURIComponent('Congratulations ' + m.name + '! You attended the gym ' + days(m) + ' days this month. You have won a reward!');
   return `<div class='m win'><b>&#11088; ${m.name}</b><br>${m.phone}<br>Days this month: ${days(m)}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp congratulations</a></div>`;
  }).join('') || 'No one has reached ' + GOAL + ' days yet';
- document.getElementById('list').innerHTML = members.map(m => {
-  const d = days(m);
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
- }).join('') || 'No members yet';
+ renderList();
 }
 </script>
 </body>

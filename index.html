@@ -31,8 +31,8 @@ main{padding:16px}
 .view{display:none}
 .view.active{display:block}
 h2{color:var(--c);margin:4px 0 12px;text-shadow:0 0 10px rgba(34,211,238,.6)}
-input,button{padding:12px;margin:6px 0;width:100%;font-size:16px;border-radius:10px;border:1px solid rgba(34,211,238,.4)}
-input{background:rgba(10,20,35,.7);color:#fff}
+input,button,select{padding:12px;margin:6px 0;width:100%;font-size:16px;border-radius:10px;border:1px solid rgba(34,211,238,.4)}
+input,select{background:rgba(10,20,35,.7);color:#fff}
 button{background:linear-gradient(90deg,#ff6a00,#ff9a3c);color:#000;font-weight:bold;border:none;box-shadow:0 0 14px rgba(255,106,0,.5)}
 button.del{background:#c62828;color:#fff;box-shadow:none}
 button.ghost{background:none;color:var(--c);border:1px solid var(--c);box-shadow:none}
@@ -107,6 +107,11 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
   <input id='name' placeholder='Name'>
   <input id='phone' placeholder='Phone number' type='tel'>
   <input id='join' type='date'>
+  <select id='plan'>
+   <option value='1'>Plan: 1 month</option>
+   <option value='3'>Plan: 3 months</option>
+   <option value='12'>Plan: 12 months</option>
+  </select>
   <button onclick='add()'>Save Member</button>
  </div>
  <div id='v-members' class='view'>
@@ -137,7 +142,8 @@ let scanner = null;
 let busy = false;
 let allMembers = [];
 let allAtt = [];
-function addMonth(s){ const d = new Date(s); d.setMonth(d.getMonth()+1); return d.toISOString().slice(0,10); }
+function addMonth(s, n){ const d = new Date(s); d.setMonth(d.getMonth() + (n || 1)); return d.toISOString().slice(0,10); }
+function planName(n){ return n == 12 ? '12 months' : n == 3 ? '3 months' : '1 month'; }
 function toggleMenu(){ document.getElementById('drawer').classList.toggle('open'); document.getElementById('shade').classList.toggle('open'); }
 function closeMenu(){ document.getElementById('drawer').classList.remove('open'); document.getElementById('shade').classList.remove('open'); }
 function go(v){
@@ -178,8 +184,9 @@ async function add(){
  const name = document.getElementById('name').value;
  const phone = document.getElementById('phone').value.trim();
  const join = document.getElementById('join').value;
+ const plan = Number(document.getElementById('plan').value);
  if(!name || !phone || !join){ alert('Fill all fields'); return; }
- await db.collection('members').doc(phone).set({name, phone, join, expiry: addMonth(join)});
+ await db.collection('members').doc(phone).set({name, phone, join, plan, expiry: addMonth(join, plan)});
  const fee = prompt('Fee received in Rs? (leave empty to skip)');
  if(fee) await savePay(phone, name, fee);
  alert('Member saved');
@@ -246,10 +253,14 @@ async function startScan(){
 async function renew(p){
  const ref = db.collection('members').doc(p);
  const m = (await ref.get()).data();
- const fee = prompt('Fee received in Rs for ' + m.name + '? (leave empty to skip, Cancel to stop)');
+ const ans = prompt('Plan for ' + m.name + '? Type 1, 3 or 12 (months)', String(m.plan || 1));
+ if(ans === null) return;
+ const plan = Number(ans);
+ if(![1,3,12].includes(plan)){ alert('Type only 1, 3 or 12'); return; }
+ const fee = prompt('Fee received in Rs? (leave empty to skip)');
  if(fee === null) return;
  const base = m.expiry > today ? m.expiry : today;
- await ref.update({expiry: addMonth(base)});
+ await ref.update({expiry: addMonth(base, plan), plan: plan});
  if(fee) await savePay(p, m.name, fee);
  show();
 }
@@ -260,7 +271,7 @@ function renderList(){
  const shown = allMembers.filter(m => m.name.toLowerCase().includes(q) || m.phone.includes(q));
  document.getElementById('list').innerHTML = shown.map(m => {
   const d = days(m);
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
  }).join('') || 'No members found';
 }
 async function loadPay(){
@@ -295,7 +306,7 @@ async function show(){
   const left = Math.round((new Date(m.expiry) - new Date(today)) / 86400000);
   const status = left < 0 ? 'Expired' : 'Ends in ' + left + ' day(s)';
   const msg = encodeURIComponent('Hi ' + m.name + ', your gym membership ends on ' + m.expiry + '. Please renew. Thank you!');
-  return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>${status} (${m.expiry})<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="renew('${m.phone}')">Renew 1 month</button></div>`;
+  return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>${status} (${m.expiry})<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="renew('${m.phone}')">Renew</button></div>`;
  }).join('') || 'No one is expiring soon';
  const winners = members.filter(m => days(m) >= GOAL);
  document.getElementById('reward').innerHTML = winners.map(m => {

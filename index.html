@@ -140,6 +140,7 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
   <h2>Entrance QR</h2>
   <div id='qr'></div>
   <p id='today'></p>
+  <p>This QR changes every day. Keep this page open on the gym screen.</p>
  </div>
 </main>
 <script>
@@ -148,9 +149,10 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
 const OWNER = 'bhukyarahul2006@gmail.com';
-const today = new Date().toISOString().slice(0,10);
+function T(){ const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); }
+let today = T();
 const GOAL = 26;
-let qrDone = false;
+let qrDate = '';
 let scanner = null;
 let busy = false;
 let isOwner = false;
@@ -175,6 +177,15 @@ function showMe(){
 }
 showMe();
 function forget(){ localStorage.removeItem('myphone'); showMe(); alert('Number removed from this phone'); }
+function drawQR(){
+ const d = T();
+ if(qrDate === d) return;
+ qrDate = d;
+ document.getElementById('qr').innerHTML = '';
+ document.getElementById('today').innerText = 'Date: ' + d;
+ new QRCode(document.getElementById('qr'), 'gymscan-' + d);
+}
+setInterval(() => { if(qrDate) drawQR(); }, 60000);
 async function login(){
  try{ await auth.signInWithEmailAndPassword(document.getElementById('email').value.trim(), document.getElementById('pass').value); }
  catch(e){ alert('Login failed'); }
@@ -184,11 +195,7 @@ auth.onAuthStateChanged(u => {
  document.body.classList.toggle('owner-on', !!u);
  document.body.classList.toggle('is-owner', isOwner);
  if(u){
-  if(!qrDone){
-   qrDone = true;
-   document.getElementById('today').innerText = 'Date: ' + today;
-   new QRCode(document.getElementById('qr'), location.href.split('?')[0]);
-  }
+  drawQR();
   show();
   go('present');
  }else{ go('checkin'); }
@@ -196,7 +203,7 @@ auth.onAuthStateChanged(u => {
 async function savePay(phone, name, amount){
  const a = Number(amount);
  if(!a || a <= 0) return;
- await db.collection('payments').add({phone, name, amount: a, date: today});
+ await db.collection('payments').add({phone, name, amount: a, date: T()});
 }
 async function add(){
  const name = document.getElementById('name').value;
@@ -221,12 +228,13 @@ async function delMember(p, n){
 }
 async function mark(p){
  try{
+  const day = T();
   const m = await db.collection('members').doc(p).get();
   if(!m.exists){ alert('Number not registered'); return false; }
-  const id = p + '_' + today;
+  const id = p + '_' + day;
   const a = await db.collection('attendance').doc(id).get();
   if(a.exists){ alert('Already marked today'); return true; }
-  await db.collection('attendance').doc(id).set({phone:p, date:today});
+  await db.collection('attendance').doc(id).set({phone:p, date:day});
   alert('Attendance marked, ' + m.data().name);
   return true;
  }catch(e){ alert('Could not mark attendance. Try again.'); return false; }
@@ -261,7 +269,9 @@ async function startScan(){
    if(busy) return;
    busy = true;
    await stopScan();
-   if(txt.toLowerCase().includes('gymscan')) await mark(p);
+   const t = txt.trim();
+   if(t === 'gymscan-' + T()) await mark(p);
+   else if(t.startsWith('gymscan-')) alert('This QR is old. Please scan today QR.');
    else alert('Wrong QR code');
   });
  }catch(e){
@@ -278,7 +288,7 @@ async function renew(p){
  if(![1,3,12].includes(plan)){ alert('Type only 1, 3 or 12'); return; }
  const fee = prompt('Fee received in Rs? (leave empty to skip)');
  if(fee === null) return;
- const base = m.expiry > today ? m.expiry : today;
+ const base = m.expiry > T() ? m.expiry : T();
  await ref.update({expiry: addMonth(base, plan), plan: plan});
  if(fee) await savePay(p, m.name, fee);
  show();
@@ -325,6 +335,7 @@ function renderReport(){
  document.getElementById('reportBody').innerHTML = `<span class='count'>Income: &#8377;${income}</span><span class='count'>Payments: ${pays.length}</span><span class='count'>New members: ${joined}</span><span class='count'>Check-ins: ${att.length}</span><span class='count'>Members who came: ${came}</span><h3>Top members</h3>` + (top.map((p,i) => `<div class='m'><b>${i+1}. ${nameOf(p)}</b><br>${p}<br>${per[p]} day(s)</div>`).join('') || 'No attendance this month');
 }
 async function show(){
+ today = T();
  const mon = today.slice(0,7);
  const ms = await db.collection('members').get();
  const as = await db.collection('attendance').get();

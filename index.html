@@ -119,6 +119,11 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
   <input id='search' placeholder='Search name or number' oninput='renderList()'>
   <div id='list'>Loading...</div>
  </div>
+ <div id='v-hist' class='view'>
+  <h2 id='histTitle'>History</h2>
+  <button class='ghost' onclick="go('members')">Back to All Members</button>
+  <div id='histBody'></div>
+ </div>
  <div id='v-pay' class='view'>
   <h2>Payments</h2>
   <div id='payTotal'></div>
@@ -264,6 +269,14 @@ async function renew(p){
  if(fee) await savePay(p, m.name, fee);
  show();
 }
+function showHist(p, n){
+ const dates = allAtt.filter(a => a.phone === p).map(a => a.date).sort().reverse();
+ const groups = {};
+ dates.forEach(d => { const k = d.slice(0,7); (groups[k] = groups[k] || []).push(d); });
+ document.getElementById('histTitle').innerText = n + ' - History';
+ document.getElementById('histBody').innerHTML = Object.keys(groups).map(k => `<div class='m'><b>${k}: ${groups[k].length} day(s)</b><br>${groups[k].map(d => `<span class='count'>${d.slice(8)}</span>`).join('')}</div>`).join('') || 'No attendance yet';
+ go('hist');
+}
 function renderList(){
  const mon = today.slice(0,7);
  const q = document.getElementById('search').value.trim().toLowerCase();
@@ -271,7 +284,7 @@ function renderList(){
  const shown = allMembers.filter(m => m.name.toLowerCase().includes(q) || m.phone.includes(q));
  document.getElementById('list').innerHTML = shown.map(m => {
   const d = days(m);
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
  }).join('') || 'No members found';
 }
 async function loadPay(){

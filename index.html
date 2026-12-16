@@ -61,6 +61,7 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
  <button class='ownerOnly' onclick="go('reward')">Reward Members</button>
  <button class='ownerOnly' onclick="go('add')">Add Member</button>
  <button class='ownerOnly' onclick="go('members')">All Members</button>
+ <button class='ownerOnly' onclick="go('pay')">Payments</button>
  <button class='ownerOnly' onclick="go('qr')">Entrance QR</button>
  <button class='ownerOnly' onclick='auth.signOut()'>Logout</button>
 </div>
@@ -113,6 +114,11 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
   <input id='search' placeholder='Search name or number' oninput='renderList()'>
   <div id='list'>Loading...</div>
  </div>
+ <div id='v-pay' class='view'>
+  <h2>Payments</h2>
+  <div id='payTotal'></div>
+  <div id='payList'>Loading...</div>
+ </div>
  <div id='v-qr' class='view'>
   <h2>Entrance QR</h2>
   <div id='qr'></div>
@@ -163,12 +169,19 @@ auth.onAuthStateChanged(u => {
   go('present');
  }else{ go('checkin'); }
 });
+async function savePay(phone, name, amount){
+ const a = Number(amount);
+ if(!a || a <= 0) return;
+ await db.collection('payments').add({phone, name, amount: a, date: today});
+}
 async function add(){
  const name = document.getElementById('name').value;
  const phone = document.getElementById('phone').value.trim();
  const join = document.getElementById('join').value;
  if(!name || !phone || !join){ alert('Fill all fields'); return; }
  await db.collection('members').doc(phone).set({name, phone, join, expiry: addMonth(join)});
+ const fee = prompt('Fee received in Rs? (leave empty to skip)');
+ if(fee) await savePay(phone, name, fee);
  alert('Member saved');
  show();
 }
@@ -233,8 +246,11 @@ async function startScan(){
 async function renew(p){
  const ref = db.collection('members').doc(p);
  const m = (await ref.get()).data();
+ const fee = prompt('Fee received in Rs for ' + m.name + '? (leave empty to skip, Cancel to stop)');
+ if(fee === null) return;
  const base = m.expiry > today ? m.expiry : today;
  await ref.update({expiry: addMonth(base)});
+ if(fee) await savePay(p, m.name, fee);
  show();
 }
 function renderList(){
@@ -246,6 +262,14 @@ function renderList(){
   const d = days(m);
   return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
  }).join('') || 'No members found';
+}
+async function loadPay(){
+ const mon = today.slice(0,7);
+ const ps = await db.collection('payments').get();
+ const pays = ps.docs.map(d => d.data()).sort((a,b) => b.date.localeCompare(a.date));
+ const total = pays.filter(p => p.date.startsWith(mon)).reduce((s,p) => s + p.amount, 0);
+ document.getElementById('payTotal').innerHTML = `<span class='count'>This month: &#8377;${total}</span><span class='count'>Payments: ${pays.length}</span>`;
+ document.getElementById('payList').innerHTML = pays.map(p => `<div class='m'><b>${p.name}</b><br>${p.phone}<br>&#8377;${p.amount} on ${p.date}</div>`).join('') || 'No payments yet';
 }
 async function show(){
  const mon = today.slice(0,7);
@@ -279,6 +303,7 @@ async function show(){
   return `<div class='m win'><b>&#11088; ${m.name}</b><br>${m.phone}<br>Days this month: ${days(m)}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp congratulations</a></div>`;
  }).join('') || 'No one has reached ' + GOAL + ' days yet';
  renderList();
+ try{ await loadPay(); }catch(e){ document.getElementById('payList').innerText = 'Publish the new Firestore rules first'; }
 }
 </script>
 </body>

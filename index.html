@@ -62,6 +62,7 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
  <button class='ownerOnly' onclick="go('add')">Add Member</button>
  <button class='ownerOnly' onclick="go('members')">All Members</button>
  <button class='ownerOnly' onclick="go('pay')">Payments</button>
+ <button class='ownerOnly' onclick="go('report')">Monthly Report</button>
  <button class='ownerOnly' onclick="go('qr')">Entrance QR</button>
  <button class='ownerOnly' onclick='auth.signOut()'>Logout</button>
 </div>
@@ -129,6 +130,11 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
   <div id='payTotal'></div>
   <div id='payList'>Loading...</div>
  </div>
+ <div id='v-report' class='view'>
+  <h2>Monthly Report</h2>
+  <input id='rmonth' type='month' onchange='renderReport()'>
+  <div id='reportBody'>Loading...</div>
+ </div>
  <div id='v-qr' class='view'>
   <h2>Entrance QR</h2>
   <div id='qr'></div>
@@ -147,6 +153,8 @@ let scanner = null;
 let busy = false;
 let allMembers = [];
 let allAtt = [];
+let allPays = [];
+document.getElementById('rmonth').value = today.slice(0,7);
 function addMonth(s, n){ const d = new Date(s); d.setMonth(d.getMonth() + (n || 1)); return d.toISOString().slice(0,10); }
 function planName(n){ return n == 12 ? '12 months' : n == 3 ? '3 months' : '1 month'; }
 function toggleMenu(){ document.getElementById('drawer').classList.toggle('open'); document.getElementById('shade').classList.toggle('open'); }
@@ -291,9 +299,23 @@ async function loadPay(){
  const mon = today.slice(0,7);
  const ps = await db.collection('payments').get();
  const pays = ps.docs.map(d => d.data()).sort((a,b) => b.date.localeCompare(a.date));
+ allPays = pays;
  const total = pays.filter(p => p.date.startsWith(mon)).reduce((s,p) => s + p.amount, 0);
  document.getElementById('payTotal').innerHTML = `<span class='count'>This month: &#8377;${total}</span><span class='count'>Payments: ${pays.length}</span>`;
  document.getElementById('payList').innerHTML = pays.map(p => `<div class='m'><b>${p.name}</b><br>${p.phone}<br>&#8377;${p.amount} on ${p.date}</div>`).join('') || 'No payments yet';
+}
+function renderReport(){
+ const mon = document.getElementById('rmonth').value || today.slice(0,7);
+ const pays = allPays.filter(p => p.date.startsWith(mon));
+ const income = pays.reduce((s,p) => s + p.amount, 0);
+ const joined = allMembers.filter(m => (m.join || '').startsWith(mon)).length;
+ const att = allAtt.filter(a => a.date.startsWith(mon));
+ const per = {};
+ att.forEach(a => { per[a.phone] = (per[a.phone] || 0) + 1; });
+ const came = Object.keys(per).length;
+ const top = Object.keys(per).sort((a,b) => per[b] - per[a]).slice(0,5);
+ const nameOf = p => { const m = allMembers.find(x => x.phone === p); return m ? m.name : p; };
+ document.getElementById('reportBody').innerHTML = `<span class='count'>Income: &#8377;${income}</span><span class='count'>Payments: ${pays.length}</span><span class='count'>New members: ${joined}</span><span class='count'>Check-ins: ${att.length}</span><span class='count'>Members who came: ${came}</span><h3>Top members</h3>` + (top.map((p,i) => `<div class='m'><b>${i+1}. ${nameOf(p)}</b><br>${p}<br>${per[p]} day(s)</div>`).join('') || 'No attendance this month');
 }
 async function show(){
  const mon = today.slice(0,7);
@@ -328,6 +350,7 @@ async function show(){
  }).join('') || 'No one has reached ' + GOAL + ' days yet';
  renderList();
  try{ await loadPay(); }catch(e){ document.getElementById('payList').innerText = 'Publish the new Firestore rules first'; }
+ renderReport();
 }
 </script>
 </body>

@@ -59,6 +59,7 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
  <button class='ownerOnly' onclick="go('present')">Present Today</button>
  <button class='ownerOnly' onclick="go('absent')">Absent Today</button>
  <button class='ownerOnly' onclick="go('due')">Expiring Soon</button>
+ <button class='ownerOnly' onclick="go('dues')">Pending Fees</button>
  <button class='ownerOnly' onclick="go('reward')">Reward Members</button>
  <button class='ownerOnly' onclick="go('add')">Add Member</button>
  <button class='ownerOnly' onclick="go('members')">All Members</button>
@@ -99,6 +100,11 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
  <div id='v-due' class='view'>
   <h2>Expiring Soon</h2>
   <div id='due'>Loading...</div>
+ </div>
+ <div id='v-dues' class='view'>
+  <h2>Pending Fees</h2>
+  <div id='duesTotal'></div>
+  <div id='duesList'>Loading...</div>
  </div>
  <div id='v-reward' class='view'>
   <h2>Reward Members (26+ days)</h2>
@@ -211,8 +217,12 @@ async function add(){
  const join = document.getElementById('join').value;
  const plan = Number(document.getElementById('plan').value);
  if(!name || !phone || !join){ alert('Fill all fields'); return; }
- await db.collection('members').doc(phone).set({name, phone, join, plan, expiry: addMonth(join, plan)});
  const fee = prompt('Fee received in Rs? (leave empty to skip)');
+ if(fee === null) return;
+ const dueAns = prompt('Balance still due in Rs? (leave empty if none)');
+ if(dueAns === null) return;
+ const due = Math.max(0, Number(dueAns) || 0);
+ await db.collection('members').doc(phone).set({name, phone, join, plan, due, expiry: addMonth(join, plan)});
  if(fee) await savePay(phone, name, fee);
  alert('Member saved');
  show();
@@ -224,14 +234,32 @@ async function editMember(p){
  if(nn === null) return;
  const ne = prompt('Expiry date (YYYY-MM-DD)', m.expiry);
  if(ne === null) return;
+ const nd = prompt('Balance due in Rs (0 if none)', String(m.due || 0));
+ if(nd === null) return;
  const name = nn.trim();
  const exp = ne.trim();
+ const due = Math.max(0, Number(nd) || 0);
  if(!name){ alert('Name cannot be empty'); return; }
  if(!/^\d{4}-\d{2}-\d{2}$/.test(exp) || isNaN(new Date(exp))){ alert('Date must look like 2026-12-31'); return; }
  try{
-  await db.collection('members').doc(p).update({name, expiry: exp});
+  await db.collection('members').doc(p).update({name, expiry: exp, due});
   alert('Member updated');
  }catch(e){ alert('Could not update'); }
+ show();
+}
+async function receive(p){
+ const m = allMembers.find(x => x.phone === p);
+ if(!m) return;
+ const ans = prompt(m.name + ' owes Rs ' + (m.due || 0) + '. Amount received now in Rs?', String(m.due || 0));
+ if(ans === null) return;
+ const a = Number(ans);
+ if(!a || a <= 0){ alert('Enter a valid amount'); return; }
+ const left = Math.max(0, (m.due || 0) - a);
+ try{
+  await db.collection('members').doc(p).update({due: left});
+  await savePay(p, m.name, a);
+  alert('Saved. Balance now Rs ' + left);
+ }catch(e){ alert('Could not save'); }
  show();
 }
 async function delMember(p, n){
@@ -307,8 +335,11 @@ async function renew(p){
  if(![1,3,12].includes(plan)){ alert('Type only 1, 3 or 12'); return; }
  const fee = prompt('Fee received in Rs? (leave empty to skip)');
  if(fee === null) return;
+ const dueAns = prompt('New balance due in Rs? (leave empty if none)');
+ if(dueAns === null) return;
+ const newDue = (m.due || 0) + Math.max(0, Number(dueAns) || 0);
  const base = m.expiry > T() ? m.expiry : T();
- await ref.update({expiry: addMonth(base, plan), plan: plan});
+ await ref.update({expiry: addMonth(base, plan), plan: plan, due: newDue});
  if(fee) await savePay(p, m.name, fee);
  show();
 }
@@ -328,7 +359,8 @@ function renderList(){
  document.getElementById('list').innerHTML = shown.map(m => {
   const d = days(m);
   const delBtn = isOwner ? `<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button>` : '';
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='ghost' onclick="editMember('${m.phone}')">Edit</button>${delBtn}</div>`;
+  const dueLine = m.due > 0 ? `<br><b style='color:#ff6b6b'>Due: &#8377;${m.due}</b>` : '';
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}${dueLine}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='ghost' onclick="editMember('${m.phone}')">Edit</button>${delBtn}</div>`;
  }).join('') || 'No members found';
 }
 async function loadPay(){
@@ -380,6 +412,13 @@ async function show(){
   const msg = encodeURIComponent('Hi ' + m.name + ', your gym membership ends on ' + m.expiry + '. Please renew. Thank you!');
   return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>${status} (${m.expiry})<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="renew('${m.phone}')">Renew</button></div>`;
  }).join('') || 'No one is expiring soon';
+ const owing = members.filter(m => m.due > 0);
+ const owed = owing.reduce((s,m) => s + m.due, 0);
+ document.getElementById('duesTotal').innerHTML = `<span class='count'>Members owing: ${owing.length}</span><span class='count'>Total due: &#8377;${owed}</span>`;
+ document.getElementById('duesList').innerHTML = owing.map(m => {
+  const msg = encodeURIComponent('Hi ' + m.name + ', your gym fee balance of Rs ' + m.due + ' is pending. Please pay at the gym desk. Thank you!');
+  return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>Due: &#8377;${m.due}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="receive('${m.phone}')">Received</button></div>`;
+ }).join('') || 'No pending fees';
  const winners = members.filter(m => days(m) >= GOAL);
  document.getElementById('reward').innerHTML = winners.map(m => {
   const msg = encodeURIComponent('Congratulations ' + m.name + '! You attended the gym ' + days(m) + ' days this month. You have won a reward!');

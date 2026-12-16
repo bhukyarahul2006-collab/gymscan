@@ -231,11 +231,13 @@ async function mark(p){
   const day = T();
   const m = await db.collection('members').doc(p).get();
   if(!m.exists){ alert('Number not registered'); return false; }
+  const md = m.data();
   const id = p + '_' + day;
   const a = await db.collection('attendance').doc(id).get();
   if(a.exists){ alert('Already marked today'); return true; }
   await db.collection('attendance').doc(id).set({phone:p, date:day});
-  alert('Attendance marked, ' + m.data().name);
+  if(md.expiry < day) alert('Attendance marked, ' + md.name + '.\n\nWARNING: Your membership expired on ' + md.expiry + '. Please renew at the gym desk.');
+  else alert('Attendance marked, ' + md.name);
   return true;
  }catch(e){ alert('Could not mark attendance. Try again.'); return false; }
 }

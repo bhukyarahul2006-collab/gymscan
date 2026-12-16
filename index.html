@@ -217,6 +217,23 @@ async function add(){
  alert('Member saved');
  show();
 }
+async function editMember(p){
+ const m = allMembers.find(x => x.phone === p);
+ if(!m) return;
+ const nn = prompt('Name', m.name);
+ if(nn === null) return;
+ const ne = prompt('Expiry date (YYYY-MM-DD)', m.expiry);
+ if(ne === null) return;
+ const name = nn.trim();
+ const exp = ne.trim();
+ if(!name){ alert('Name cannot be empty'); return; }
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(exp) || isNaN(new Date(exp))){ alert('Date must look like 2026-12-31'); return; }
+ try{
+  await db.collection('members').doc(p).update({name, expiry: exp});
+  alert('Member updated');
+ }catch(e){ alert('Could not update'); }
+ show();
+}
 async function delMember(p, n){
  if(!isOwner){ alert('Only the owner can delete members'); return; }
  if(!confirm('Delete ' + n + ' (' + p + ') permanently?')) return;
@@ -311,7 +328,7 @@ function renderList(){
  document.getElementById('list').innerHTML = shown.map(m => {
   const d = days(m);
   const delBtn = isOwner ? `<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button>` : '';
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button>${delBtn}</div>`;
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='ghost' onclick="editMember('${m.phone}')">Edit</button>${delBtn}</div>`;
  }).join('') || 'No members found';
 }
 async function loadPay(){

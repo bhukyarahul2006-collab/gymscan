@@ -24,8 +24,9 @@ header h1 span{color:var(--c);text-shadow:0 0 12px rgba(34,211,238,.8)}
 #drawer button{background:none;color:#fff;text-align:left;border-bottom:1px solid #223;border-radius:0;margin:0;padding:14px 4px;font-weight:normal;box-shadow:none}
 #shade{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:9}
 #shade.open{display:block}
-.ownerOnly{display:none!important}
+.ownerOnly,.ownerStrict{display:none!important}
 body.owner-on .ownerOnly{display:block!important}
+body.is-owner .ownerStrict{display:block!important}
 body.owner-on .guestOnly{display:none!important}
 main{padding:16px}
 .view{display:none}
@@ -54,15 +55,15 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
 <div id='drawer'>
  <h3>Menu</h3>
  <button onclick="go('checkin')">Member Check-in</button>
- <button class='guestOnly' onclick="go('login')">Owner Login</button>
+ <button class='guestOnly' onclick="go('login')">Staff / Owner Login</button>
  <button class='ownerOnly' onclick="go('present')">Present Today</button>
  <button class='ownerOnly' onclick="go('absent')">Absent Today</button>
  <button class='ownerOnly' onclick="go('due')">Expiring Soon</button>
  <button class='ownerOnly' onclick="go('reward')">Reward Members</button>
  <button class='ownerOnly' onclick="go('add')">Add Member</button>
  <button class='ownerOnly' onclick="go('members')">All Members</button>
- <button class='ownerOnly' onclick="go('pay')">Payments</button>
- <button class='ownerOnly' onclick="go('report')">Monthly Report</button>
+ <button class='ownerStrict' onclick="go('pay')">Payments</button>
+ <button class='ownerStrict' onclick="go('report')">Monthly Report</button>
  <button class='ownerOnly' onclick="go('qr')">Entrance QR</button>
  <button class='ownerOnly' onclick='auth.signOut()'>Logout</button>
 </div>
@@ -80,8 +81,8 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
   <button onclick='checkin()'>I am here</button>
  </div>
  <div id='v-login' class='view'>
-  <h2>Owner Login</h2>
-  <input id='email' type='email' placeholder='Owner email'>
+  <h2>Staff / Owner Login</h2>
+  <input id='email' type='email' placeholder='Email'>
   <input id='pass' type='password' placeholder='Password'>
   <button onclick='login()'>Login</button>
  </div>
@@ -146,11 +147,13 @@ const firebaseConfig = { apiKey: "AIzaSyDjBC1-lOJdhq9Bexj03-fcRlKl-HbLgKE", auth
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
+const OWNER = 'bhukyarahul2006@gmail.com';
 const today = new Date().toISOString().slice(0,10);
 const GOAL = 26;
 let qrDone = false;
 let scanner = null;
 let busy = false;
+let isOwner = false;
 let allMembers = [];
 let allAtt = [];
 let allPays = [];
@@ -177,7 +180,9 @@ async function login(){
  catch(e){ alert('Login failed'); }
 }
 auth.onAuthStateChanged(u => {
+ isOwner = !!u && (u.email || '').toLowerCase() === OWNER;
  document.body.classList.toggle('owner-on', !!u);
+ document.body.classList.toggle('is-owner', isOwner);
  if(u){
   if(!qrDone){
    qrDone = true;
@@ -206,6 +211,7 @@ async function add(){
  show();
 }
 async function delMember(p, n){
+ if(!isOwner){ alert('Only the owner can delete members'); return; }
  if(!confirm('Delete ' + n + ' (' + p + ') permanently?')) return;
  try{
   await db.collection('members').doc(p).delete();
@@ -292,7 +298,8 @@ function renderList(){
  const shown = allMembers.filter(m => m.name.toLowerCase().includes(q) || m.phone.includes(q));
  document.getElementById('list').innerHTML = shown.map(m => {
   const d = days(m);
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button></div>`;
+  const delBtn = isOwner ? `<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button>` : '';
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button>${delBtn}</div>`;
  }).join('') || 'No members found';
 }
 async function loadPay(){
@@ -349,8 +356,10 @@ async function show(){
   return `<div class='m win'><b>&#11088; ${m.name}</b><br>${m.phone}<br>Days this month: ${days(m)}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp congratulations</a></div>`;
  }).join('') || 'No one has reached ' + GOAL + ' days yet';
  renderList();
- try{ await loadPay(); }catch(e){ document.getElementById('payList').innerText = 'Publish the new Firestore rules first'; }
- renderReport();
+ if(isOwner){
+  try{ await loadPay(); }catch(e){ document.getElementById('payList').innerText = 'Could not load payments'; }
+  renderReport();
+ }
 }
 </script>
 </body>

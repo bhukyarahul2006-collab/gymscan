@@ -156,6 +156,7 @@ const db = firebase.firestore();
 const auth = firebase.auth();
 const OWNER = 'bhukyarahul2006@gmail.com';
 function T(){ const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); }
+function mask(p){ p = String(p || ''); return p.length > 4 ? 'XXXXXX' + p.slice(-4) : p; }
 let today = T();
 const GOAL = 26;
 let qrDate = '';
@@ -264,7 +265,7 @@ async function receive(p){
 }
 async function delMember(p, n){
  if(!isOwner){ alert('Only the owner can delete members'); return; }
- if(!confirm('Delete ' + n + ' (' + p + ') permanently?')) return;
+ if(!confirm('Delete ' + n + ' (' + mask(p) + ') permanently?')) return;
  try{
   await db.collection('members').doc(p).delete();
   alert('Member deleted');
@@ -360,7 +361,7 @@ function renderList(){
   const d = days(m);
   const delBtn = isOwner ? `<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button>` : '';
   const dueLine = m.due > 0 ? `<br><b style='color:#ff6b6b'>Due: &#8377;${m.due}</b>` : '';
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${m.phone}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}${dueLine}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='ghost' onclick="editMember('${m.phone}')">Edit</button>${delBtn}</div>`;
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${mask(m.phone)}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}${dueLine}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='ghost' onclick="editMember('${m.phone}')">Edit</button>${delBtn}</div>`;
  }).join('') || 'No members found';
 }
 async function loadPay(){
@@ -370,7 +371,7 @@ async function loadPay(){
  allPays = pays;
  const total = pays.filter(p => p.date.startsWith(mon)).reduce((s,p) => s + p.amount, 0);
  document.getElementById('payTotal').innerHTML = `<span class='count'>This month: &#8377;${total}</span><span class='count'>Payments: ${pays.length}</span>`;
- document.getElementById('payList').innerHTML = pays.map(p => `<div class='m'><b>${p.name}</b><br>${p.phone}<br>&#8377;${p.amount} on ${p.date}</div>`).join('') || 'No payments yet';
+ document.getElementById('payList').innerHTML = pays.map(p => `<div class='m'><b>${p.name}</b><br>${mask(p.phone)}<br>&#8377;${p.amount} on ${p.date}</div>`).join('') || 'No payments yet';
 }
 function renderReport(){
  const mon = document.getElementById('rmonth').value || today.slice(0,7);
@@ -382,8 +383,8 @@ function renderReport(){
  att.forEach(a => { per[a.phone] = (per[a.phone] || 0) + 1; });
  const came = Object.keys(per).length;
  const top = Object.keys(per).sort((a,b) => per[b] - per[a]).slice(0,5);
- const nameOf = p => { const m = allMembers.find(x => x.phone === p); return m ? m.name : p; };
- document.getElementById('reportBody').innerHTML = `<span class='count'>Income: &#8377;${income}</span><span class='count'>Payments: ${pays.length}</span><span class='count'>New members: ${joined}</span><span class='count'>Check-ins: ${att.length}</span><span class='count'>Members who came: ${came}</span><h3>Top members</h3>` + (top.map((p,i) => `<div class='m'><b>${i+1}. ${nameOf(p)}</b><br>${p}<br>${per[p]} day(s)</div>`).join('') || 'No attendance this month');
+ const nameOf = p => { const m = allMembers.find(x => x.phone === p); return m ? m.name : mask(p); };
+ document.getElementById('reportBody').innerHTML = `<span class='count'>Income: &#8377;${income}</span><span class='count'>Payments: ${pays.length}</span><span class='count'>New members: ${joined}</span><span class='count'>Check-ins: ${att.length}</span><span class='count'>Members who came: ${came}</span><h3>Top members</h3>` + (top.map((p,i) => `<div class='m'><b>${i+1}. ${nameOf(p)}</b><br>${mask(p)}<br>${per[p]} day(s)</div>`).join('') || 'No attendance this month');
 }
 async function show(){
  today = T();
@@ -402,7 +403,7 @@ async function show(){
  const counts = `<span class='count'>Present: ${present.length}</span><span class='count'>Absent: ${absent.length}</span><span class='count'>Active members: ${active.length}</span>`;
  document.getElementById('counts').innerHTML = counts;
  document.getElementById('counts2').innerHTML = counts;
- const card = m => `<div class='m'><b>${m.name}</b><br>${m.phone}</div>`;
+ const card = m => `<div class='m'><b>${m.name}</b><br>${mask(m.phone)}</div>`;
  document.getElementById('presentList').innerHTML = present.map(card).join('') || 'No one has checked in yet today';
  document.getElementById('absentList').innerHTML = absent.map(card).join('') || 'Everyone active is present today';
  const dueList = members.filter(m => (new Date(m.expiry) - new Date(today)) / 86400000 <= 2);
@@ -410,19 +411,19 @@ async function show(){
   const left = Math.round((new Date(m.expiry) - new Date(today)) / 86400000);
   const status = left < 0 ? 'Expired' : 'Ends in ' + left + ' day(s)';
   const msg = encodeURIComponent('Hi ' + m.name + ', your gym membership ends on ' + m.expiry + '. Please renew. Thank you!');
-  return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>${status} (${m.expiry})<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="renew('${m.phone}')">Renew</button></div>`;
+  return `<div class='m due'><b>${m.name}</b><br>${mask(m.phone)}<br>${status} (${m.expiry})<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="renew('${m.phone}')">Renew</button></div>`;
  }).join('') || 'No one is expiring soon';
  const owing = members.filter(m => m.due > 0);
  const owed = owing.reduce((s,m) => s + m.due, 0);
  document.getElementById('duesTotal').innerHTML = `<span class='count'>Members owing: ${owing.length}</span><span class='count'>Total due: &#8377;${owed}</span>`;
  document.getElementById('duesList').innerHTML = owing.map(m => {
   const msg = encodeURIComponent('Hi ' + m.name + ', your gym fee balance of Rs ' + m.due + ' is pending. Please pay at the gym desk. Thank you!');
-  return `<div class='m due'><b>${m.name}</b><br>${m.phone}<br>Due: &#8377;${m.due}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="receive('${m.phone}')">Received</button></div>`;
+  return `<div class='m due'><b>${m.name}</b><br>${mask(m.phone)}<br>Due: &#8377;${m.due}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp reminder</a><button onclick="receive('${m.phone}')">Received</button></div>`;
  }).join('') || 'No pending fees';
  const winners = members.filter(m => days(m) >= GOAL);
  document.getElementById('reward').innerHTML = winners.map(m => {
   const msg = encodeURIComponent('Congratulations ' + m.name + '! You attended the gym ' + days(m) + ' days this month. You have won a reward!');
-  return `<div class='m win'><b>&#11088; ${m.name}</b><br>${m.phone}<br>Days this month: ${days(m)}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp congratulations</a></div>`;
+  return `<div class='m win'><b>&#11088; ${m.name}</b><br>${mask(m.phone)}<br>Days this month: ${days(m)}<a class='wa' href='https://wa.me/91${m.phone}?text=${msg}'>Send WhatsApp congratulations</a></div>`;
  }).join('') || 'No one has reached ' + GOAL + ' days yet';
  renderList();
  if(isOwner){

@@ -54,7 +54,7 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
 <div id='shade' onclick='toggleMenu()'></div>
 <div id='drawer'>
  <h3>Menu</h3>
- <button onclick="go('checkin')">Member Check-in</button>
+ <button onclick="go('checkin')">Member Login</button>
  <button class='guestOnly' onclick="go('login')">Staff / Owner Login</button>
  <button class='ownerOnly' onclick="go('present')">Present Today</button>
  <button class='ownerOnly' onclick="go('absent')">Absent Today</button>
@@ -71,16 +71,21 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
 </div>
 <main>
  <div id='v-checkin' class='view active'>
-  <h2>Member Check-in</h2>
-  <button onclick='startScan()'>&#128247; Scan QR</button>
-  <div id='reader'></div>
-  <button id='stopBtn' class='ghost' onclick='stopScan()' style='display:none'>Cancel scan</button>
-  <p id='me'></p>
-  <button class='ghost' onclick='forget()'>Change my number</button>
-  <hr>
-  <p>Or type your number:</p>
-  <input id='cphone' placeholder='Your phone number' type='tel'>
-  <button onclick='checkin()'>I am here</button>
+  <h2>Member</h2>
+  <div id='mLogin'>
+   <input id='lphone' type='tel' placeholder='Your phone number'>
+   <input id='lpin' type='password' inputmode='numeric' maxlength='4' placeholder='4-digit PIN'>
+   <button onclick='memberLogin()'>Login</button>
+   <p>Ask the gym desk for your PIN.</p>
+  </div>
+  <div id='mHome' style='display:none'>
+   <div id='mInfo'></div>
+   <button onclick='startScan()'>&#128247; Scan QR</button>
+   <div id='reader'></div>
+   <button id='stopBtn' class='ghost' onclick='stopScan()' style='display:none'>Cancel scan</button>
+   <div id='mAtt'></div>
+   <button class='ghost' onclick='memberLogout()'>Logout</button>
+  </div>
  </div>
  <div id='v-login' class='view'>
   <h2>Staff / Owner Login</h2>
@@ -165,6 +170,7 @@ const auth = firebase.auth();
 const OWNER = 'bhukyarahul2006@gmail.com';
 function T(){ const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); }
 function mask(p){ p = String(p || ''); return p.length > 4 ? 'XXXXXX' + p.slice(-4) : p; }
+function newPin(){ const a = new Uint32Array(1); crypto.getRandomValues(a); return String(1000 + (a[0] % 9000)); }
 let today = T();
 const GOAL = 26;
 let qrDate = '';
@@ -184,14 +190,50 @@ function go(v){
  document.getElementById('v-' + v).classList.add('active');
  closeMenu();
  stopScan();
+ if(v === 'checkin') loadMember();
  window.scrollTo(0,0);
 }
-function showMe(){
- const p = localStorage.getItem('myphone');
- document.getElementById('me').innerText = p ? 'Your number: ' + p : 'First time: you will enter your number once.';
+async function memberLogin(){
+ const p = document.getElementById('lphone').value.trim();
+ const pin = document.getElementById('lpin').value.trim();
+ if(!p || !/^\d{4}$/.test(pin)){ alert('Enter your number and the 4-digit PIN'); return; }
+ try{
+  const m = await db.collection('members').doc(p).get();
+  if(!m.exists){ alert('Number not registered'); return; }
+  await db.collection('logins').doc(p).set({pin});
+  localStorage.setItem('myphone', p);
+  localStorage.setItem('mypin', pin);
+  document.getElementById('lpin').value = '';
+  loadMember();
+ }catch(e){ alert('Wrong PIN, or you have no PIN yet. Ask the gym desk.'); }
 }
-showMe();
-function forget(){ localStorage.removeItem('myphone'); showMe(); alert('Number removed from this phone'); }
+function memberLogout(){
+ localStorage.removeItem('myphone');
+ localStorage.removeItem('mypin');
+ stopScan();
+ loadMember();
+}
+async function loadMember(){
+ const p = localStorage.getItem('myphone');
+ document.getElementById('mLogin').style.display = p ? 'none' : 'block';
+ document.getElementById('mHome').style.display = p ? 'block' : 'none';
+ if(!p) return;
+ try{
+  const m = await db.collection('members').doc(p).get();
+  if(!m.exists){ memberLogout(); return; }
+  const d = m.data();
+  const expired = d.expiry < T();
+  const dueLine = d.due > 0 ? `<br><b style='color:#ff6b6b'>Balance due: &#8377;${d.due}</b>` : '';
+  document.getElementById('mInfo').innerHTML = `<div class='m ${expired ? 'due' : ''}'><b>${d.name}</b><br>Joined: ${d.join}<br>Plan: ${planName(d.plan)}<br>${expired ? 'Expired on' : 'Valid until'}: ${d.expiry}${dueLine}</div>`;
+  const mon = T().slice(0,7);
+  const n = Number(T().slice(8));
+  const ids = [];
+  for(let i = 1; i <= n; i++) ids.push(p + '_' + mon + '-' + String(i).padStart(2,'0'));
+  const snaps = await Promise.all(ids.map(id => db.collection('attendance').doc(id).get().catch(() => null)));
+  const days = snaps.map((s,i) => s && s.exists ? i + 1 : 0).filter(Boolean);
+  document.getElementById('mAtt').innerHTML = `<div class='m'><b>This month: ${days.length} day(s)</b><br>${days.map(x => `<span class='count'>${x}</span>`).join('') || 'No attendance yet'}</div>`;
+ }catch(e){ document.getElementById('mInfo').innerText = 'Could not load. Check internet.'; }
+}
 function drawQR(){
  const d = T();
  if(qrDate === d) return;
@@ -234,8 +276,7 @@ async function backup(kind){
   const s = await db.collection(kind).get();
   const rows = s.docs.map(d => d.data());
   const cols = kind === 'members' ? ['name','phone','join','plan','expiry','due'] : kind === 'attendance' ? ['phone','date'] : ['name','phone','amount','date'];
-  if(kind === 'attendance') rows.sort((a,b) => b.date.localeCompare(a.date));
-  if(kind === 'payments') rows.sort((a,b) => b.date.localeCompare(a.date));
+  if(kind !== 'members') rows.sort((a,b) => b.date.localeCompare(a.date));
   dl('gymscan-' + kind + '-' + T() + '.csv', toCSV(rows, cols));
   alert(rows.length + ' rows downloaded');
  }catch(e){ alert('Could not download'); }
@@ -256,10 +297,20 @@ async function add(){
  const dueAns = prompt('Balance still due in Rs? (leave empty if none)');
  if(dueAns === null) return;
  const due = Math.max(0, Number(dueAns) || 0);
+ const pin = newPin();
  await db.collection('members').doc(phone).set({name, phone, join, plan, due, expiry: addMonth(join, plan)});
+ await db.collection('pins').doc(phone).set({pin});
  if(fee) await savePay(phone, name, fee);
- alert('Member saved');
+ alert('Member saved.\n\nMember PIN: ' + pin + '\nTell this PIN to the member.');
  show();
+}
+async function makePin(p, n){
+ if(!confirm('Make a new PIN for ' + n + '?')) return;
+ const pin = newPin();
+ try{
+  await db.collection('pins').doc(p).set({pin});
+  alert('New PIN for ' + n + ': ' + pin + '\n\nTell this PIN to the member.');
+ }catch(e){ alert('Could not save PIN'); }
 }
 async function editMember(p){
  const m = allMembers.find(x => x.phone === p);
@@ -301,11 +352,12 @@ async function delMember(p, n){
  if(!confirm('Delete ' + n + ' (' + mask(p) + ') permanently?')) return;
  try{
   await db.collection('members').doc(p).delete();
+  try{ await db.collection('pins').doc(p).delete(); }catch(e){}
   alert('Member deleted');
  }catch(e){ alert('Could not delete'); }
  show();
 }
-async function mark(p){
+async function mark(p, pin){
  try{
   const day = T();
   const m = await db.collection('members').doc(p).get();
@@ -314,33 +366,25 @@ async function mark(p){
   const id = p + '_' + day;
   const a = await db.collection('attendance').doc(id).get();
   if(a.exists){ alert('Already marked today'); return true; }
-  await db.collection('attendance').doc(id).set({phone:p, date:day});
+  await db.collection('attendance').doc(id).set({phone:p, date:day, pin:pin});
   if(md.expiry < day) alert('Attendance marked, ' + md.name + '.\n\nWARNING: Your membership expired on ' + md.expiry + '. Please renew at the gym desk.');
   else alert('Attendance marked, ' + md.name);
+  loadMember();
   return true;
- }catch(e){ alert('Could not mark attendance. Try again.'); return false; }
-}
-async function checkin(){
- const p = document.getElementById('cphone').value.trim();
- if(!p){ alert('Enter your number'); return; }
- await mark(p);
+ }catch(e){
+  if(e && e.code === 'permission-denied'){ alert('PIN not accepted. Please login again.'); memberLogout(); }
+  else alert('Could not mark attendance. Try again.');
+  return false;
+ }
 }
 async function stopScan(){
  if(scanner){ try{ await scanner.stop(); scanner.clear(); }catch(e){} scanner = null; }
  document.getElementById('stopBtn').style.display = 'none';
 }
 async function startScan(){
- let p = localStorage.getItem('myphone');
- if(!p){
-  p = (prompt('Enter your phone number (only the first time)') || '').trim();
-  if(!p) return;
-  try{
-   const m = await db.collection('members').doc(p).get();
-   if(!m.exists){ alert('Number not registered'); return; }
-   localStorage.setItem('myphone', p);
-   showMe();
-  }catch(e){ alert('Try again'); return; }
- }
+ const p = localStorage.getItem('myphone');
+ const pin = localStorage.getItem('mypin');
+ if(!p || !pin){ alert('Please login first'); return; }
  if(scanner) return;
  busy = false;
  scanner = new Html5Qrcode('reader');
@@ -351,7 +395,7 @@ async function startScan(){
    busy = true;
    await stopScan();
    const t = txt.trim();
-   if(t === 'gymscan-' + T()) await mark(p);
+   if(t === 'gymscan-' + T()) await mark(p, pin);
    else if(t.startsWith('gymscan-')) alert('This QR is old. Please scan today QR.');
    else alert('Wrong QR code');
   });
@@ -394,7 +438,7 @@ function renderList(){
   const d = days(m);
   const delBtn = isOwner ? `<button class='del' onclick="delMember('${m.phone}','${m.name}')">Delete</button>` : '';
   const dueLine = m.due > 0 ? `<br><b style='color:#ff6b6b'>Due: &#8377;${m.due}</b>` : '';
-  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${mask(m.phone)}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}${dueLine}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='ghost' onclick="editMember('${m.phone}')">Edit</button>${delBtn}</div>`;
+  return `<div class='m'><b>${d >= GOAL ? '&#11088; ' : ''}${m.name}</b><br>${mask(m.phone)}<br>Plan: ${planName(m.plan)}<br>Expires: ${m.expiry}${dueLine}<br>Days this month: ${d}<button class='ghost' onclick="showHist('${m.phone}','${m.name}')">History</button><button class='ghost' onclick="editMember('${m.phone}')">Edit</button><button class='ghost' onclick="makePin('${m.phone}','${m.name}')">New PIN</button>${delBtn}</div>`;
  }).join('') || 'No members found';
 }
 async function loadPay(){
@@ -464,6 +508,7 @@ async function show(){
   renderReport();
  }
 }
+loadMember();
 </script>
 </body>
 </html>

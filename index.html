@@ -65,6 +65,7 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
  <button class='ownerOnly' onclick="go('members')">All Members</button>
  <button class='ownerStrict' onclick="go('pay')">Payments</button>
  <button class='ownerStrict' onclick="go('report')">Monthly Report</button>
+ <button class='ownerStrict' onclick="go('backup')">Backup</button>
  <button class='ownerOnly' onclick="go('qr')">Entrance QR</button>
  <button class='ownerOnly' onclick='auth.signOut()'>Logout</button>
 </div>
@@ -142,6 +143,13 @@ a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;
   <input id='rmonth' type='month' onchange='renderReport()'>
   <div id='reportBody'>Loading...</div>
  </div>
+ <div id='v-backup' class='view'>
+  <h2>Backup</h2>
+  <p>Download your data as files. Open them in Excel or Google Sheets. Keep them private, they contain full phone numbers.</p>
+  <button onclick="backup('members')">Download Members</button>
+  <button onclick="backup('attendance')">Download Attendance</button>
+  <button onclick="backup('payments')">Download Payments</button>
+ </div>
  <div id='v-qr' class='view'>
   <h2>Entrance QR</h2>
   <div id='qr'></div>
@@ -207,6 +215,31 @@ auth.onAuthStateChanged(u => {
   go('present');
  }else{ go('checkin'); }
 });
+function toCSV(rows, cols){
+ const esc = v => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
+ return [cols.join(',')].concat(rows.map(r => cols.map(c => esc(r[c])).join(','))).join('\n');
+}
+function dl(name, text){
+ const b = new Blob(['\ufeff' + text], {type: 'text/csv;charset=utf-8'});
+ const a = document.createElement('a');
+ a.href = URL.createObjectURL(b);
+ a.download = name;
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+}
+async function backup(kind){
+ if(!isOwner){ alert('Only the owner can download backups'); return; }
+ try{
+  const s = await db.collection(kind).get();
+  const rows = s.docs.map(d => d.data());
+  const cols = kind === 'members' ? ['name','phone','join','plan','expiry','due'] : kind === 'attendance' ? ['phone','date'] : ['name','phone','amount','date'];
+  if(kind === 'attendance') rows.sort((a,b) => b.date.localeCompare(a.date));
+  if(kind === 'payments') rows.sort((a,b) => b.date.localeCompare(a.date));
+  dl('gymscan-' + kind + '-' + T() + '.csv', toCSV(rows, cols));
+  alert(rows.length + ' rows downloaded');
+ }catch(e){ alert('Could not download'); }
+}
 async function savePay(phone, name, amount){
  const a = Number(amount);
  if(!a || a <= 0) return;

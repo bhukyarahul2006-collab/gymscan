@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta name='viewport' content='width=device-width, initial-scale=1'>
+<meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'>
 <title>GymScan</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -11,49 +11,59 @@
 <script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'></script>
 <script src='https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'></script>
 <style>
-:root{--o:#ff6a00;--c:#22d3ee;--bg:#050a12;--card:rgba(10,20,35,.72)}
-*{box-sizing:border-box}
-body{margin:0;color:#fff;font-family:sans-serif;min-height:100vh;background:linear-gradient(rgba(5,10,18,.55),rgba(5,10,18,.8)),url('IMG_3a3a61c7-d2b0-4d71-87a1-6e81ec019288.jpg') center/cover no-repeat fixed;background-color:var(--bg)}
-header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);border-bottom:2px solid var(--o);position:sticky;top:0;z-index:5}
-header h1{margin:0;font-size:22px;color:var(--o);text-shadow:0 0 12px rgba(255,106,0,.7)}
-header h1 span{color:var(--c);text-shadow:0 0 12px rgba(34,211,238,.8)}
-#menuBtn{width:auto;background:none;color:var(--o);font-size:28px;padding:0 8px;margin:0;box-shadow:none}
-#drawer{position:fixed;top:0;left:-290px;width:270px;height:100%;background:rgba(5,10,18,.94);border-right:2px solid var(--o);padding:16px;transition:left .25s;z-index:10;overflow:auto}
+:root{--o:#ff6a00;--c:#22d3ee;--bg:#050a12;--card:rgba(14,24,40,.78);--line:rgba(255,255,255,.09)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;min-height:100vh;overflow-x:hidden;touch-action:manipulation;background:linear-gradient(rgba(5,10,18,.6),rgba(5,10,18,.85)),url('IMG_3a3a61c7-d2b0-4d71-87a1-6e81ec019288.jpg') center/cover no-repeat fixed;background-color:var(--bg)}
+header{display:flex;align-items:center;gap:10px;height:56px;padding:0 14px;background:rgba(5,10,18,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:21px;letter-spacing:.5px;color:#fff}
+header h1 span{color:var(--o)}
+#menuBtn{width:auto;background:none;color:#fff;font-size:26px;padding:0 8px;margin:0;box-shadow:none}
+#viewBtn{width:auto;margin:0 0 0 auto;padding:8px 12px;font-size:13px;background:none;color:var(--c);border:1px solid var(--c);box-shadow:none}
+#drawer{position:fixed;top:0;left:-290px;width:270px;height:100%;background:rgba(5,10,18,.96);border-right:1px solid var(--line);padding:16px;transition:left .25s;z-index:10;overflow:auto}
 #drawer.open{left:0}
-#drawer h3{color:var(--o);margin:8px 0 16px}
-#drawer button{background:none;color:#fff;text-align:left;border-bottom:1px solid #223;border-radius:0;margin:0;padding:14px 4px;font-weight:normal;box-shadow:none}
+#drawer h3{color:#fff;margin:8px 0 16px}
+#drawer button{background:none;color:#fff;text-align:left;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:14px 6px;font-weight:normal;box-shadow:none}
 #shade{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:9}
 #shade.open{display:block}
 .ownerOnly,.ownerStrict{display:none!important}
 body.owner-on .ownerOnly{display:block!important}
 body.is-owner .ownerStrict{display:block!important}
 body.owner-on .guestOnly{display:none!important}
-main{padding:16px}
+main{padding:16px;max-width:1200px;margin:0 auto}
 .view{display:none}
 .view.active{display:block}
-h2{color:var(--c);margin:4px 0 12px;text-shadow:0 0 10px rgba(34,211,238,.6)}
-input,button,select{padding:12px;margin:6px 0;width:100%;font-size:16px;border-radius:10px;border:1px solid rgba(34,211,238,.4)}
-input,select{background:rgba(10,20,35,.7);color:#fff}
-button{background:linear-gradient(90deg,#ff6a00,#ff9a3c);color:#000;font-weight:bold;border:none;box-shadow:0 0 14px rgba(255,106,0,.5)}
-button.del{background:#c62828;color:#fff;box-shadow:none}
-button.ghost{background:none;color:var(--c);border:1px solid var(--c);box-shadow:none}
-#reader{width:100%;margin:8px 0;border-radius:12px;overflow:hidden}
-.m{background:var(--card);backdrop-filter:blur(6px);border:1px solid rgba(34,211,238,.35);border-left:4px solid var(--c);border-radius:10px;padding:10px;margin:8px 0;box-shadow:0 0 12px rgba(34,211,238,.15)}
+h2{color:#fff;font-size:22px;margin:6px 0 14px}
+input,button,select{padding:13px;margin:6px 0;width:100%;font-size:16px;border-radius:12px;border:1px solid var(--line)}
+input,select{background:rgba(14,24,40,.8);color:#fff}
+input:focus,select:focus{outline:none;border-color:var(--c)}
+button{background:linear-gradient(135deg,#ff7a1a,#ff5a00);color:#fff;font-weight:600;border:none}
+button.del{background:#c62828;color:#fff}
+button.ghost{background:none;color:var(--c);border:1px solid rgba(34,211,238,.5)}
+#reader{width:100%;max-width:320px;aspect-ratio:1/1;margin:12px auto;border:0!important;border-radius:16px;overflow:hidden;background:#000}
+#reader video{width:100%!important;height:100%!important;object-fit:cover}
+.m{background:var(--card);backdrop-filter:blur(8px);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:14px;padding:12px 14px;margin:10px 0}
 .m.rel{position:relative;padding-right:56px}
-button.kebab{position:absolute;top:6px;right:6px;width:44px;height:44px;padding:0;margin:0;background:none;color:#fff;box-shadow:none;border:none;font-size:26px}
-.opts{display:none;margin-top:8px;border-top:1px solid #223;padding-top:6px}
+button.kebab{position:absolute;top:6px;right:6px;width:44px;height:44px;padding:0;margin:0;background:none;color:#fff;border:none;font-size:26px}
+.opts{display:none;margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
 .opts.open{display:block}
 .due{border-left-color:#ff3b3b}
 .win{border-left-color:var(--o)}
-.count{display:inline-block;background:var(--card);border:1px solid var(--c);color:var(--c);border-radius:20px;padding:6px 14px;margin:0 6px 8px 0;box-shadow:0 0 10px rgba(34,211,238,.3)}
-a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:10px;border-radius:10px;text-decoration:none;margin:6px 0;font-weight:bold}
-#qr{background:#fff;padding:14px;display:inline-block;border-radius:12px;box-shadow:0 0 20px rgba(34,211,238,.6)}
+.count{display:inline-block;background:var(--card);border:1px solid rgba(34,211,238,.4);color:var(--c);border-radius:20px;padding:6px 14px;margin:0 6px 8px 0}
+a.wa{display:block;background:#25D366;color:#000;text-align:center;padding:11px;border-radius:12px;text-decoration:none;margin:6px 0;font-weight:600}
+#qr{background:#fff;padding:14px;display:inline-block;border-radius:14px}
+body.wide #menuBtn,body.wide #shade{display:none!important}
+body.wide #drawer{left:0;top:56px;height:calc(100% - 56px);width:230px;z-index:4}
+body.wide main{margin:0 0 0 230px;max-width:none;padding:24px}
+body.wide #list,body.wide #presentList,body.wide #absentList,body.wide #due,body.wide #duesList,body.wide #reward,body.wide #payList{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+body.wide .m{margin:0}
 </style>
 </head>
 <body>
 <header>
  <button id='menuBtn' onclick='toggleMenu()'>&#9776;</button>
  <h1>Gym<span>Scan</span></h1>
+ <button id='viewBtn' class='ownerStrict' onclick='toggleWide()'>Desktop view</button>
 </header>
 <div id='shade' onclick='toggleMenu()'></div>
 <div id='drawer'>
@@ -185,6 +195,14 @@ let allMembers = [];
 let allAtt = [];
 let allPays = [];
 document.getElementById('rmonth').value = today.slice(0,7);
+function wantWide(){ const s = localStorage.getItem('wide'); return s === null ? window.innerWidth >= 1000 : s === '1'; }
+function applyWide(){
+ const on = isOwner && wantWide();
+ document.body.classList.toggle('wide', on);
+ const b = document.getElementById('viewBtn');
+ if(b) b.innerText = on ? 'Mobile view' : 'Desktop view';
+}
+function toggleWide(){ localStorage.setItem('wide', wantWide() ? '0' : '1'); applyWide(); }
 function addMonth(s, n){ const d = new Date(s); d.setMonth(d.getMonth() + (n || 1)); return d.toISOString().slice(0,10); }
 function planName(n){ return n == 12 ? '12 months' : n == 3 ? '3 months' : '1 month'; }
 function toggleMenu(){ document.getElementById('drawer').classList.toggle('open'); document.getElementById('shade').classList.toggle('open'); }
@@ -262,6 +280,7 @@ auth.onAuthStateChanged(u => {
  isOwner = !!u && (u.email || '').toLowerCase() === OWNER;
  document.body.classList.toggle('owner-on', !!u);
  document.body.classList.toggle('is-owner', isOwner);
+ applyWide();
  if(u){
   drawQR();
   show();
@@ -401,7 +420,7 @@ async function startScan(){
  scanner = new Html5Qrcode('reader');
  document.getElementById('stopBtn').style.display = 'block';
  try{
-  await scanner.start({facingMode:'environment'}, {fps:10, qrbox:220}, async txt => {
+  await scanner.start({facingMode:'environment'}, {fps:10, qrbox:220, aspectRatio:1}, async txt => {
    if(busy) return;
    busy = true;
    await stopScan();
